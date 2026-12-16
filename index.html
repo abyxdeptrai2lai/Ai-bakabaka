@@ -604,6 +604,8 @@
     <script>
         const AVATAR_URL = "https://imgs.search.brave.com/9Jt-qRp9GXFZGabJ0GSwIcjmGRE-RgEDoyYSCIZIo8I/rs:fit:0:180:1:0/g:ce/aHR0cHM6Ly9zdGF0/aWMtY2RuLmp0dm53/Lm5ldC9qdHZfdXNl/cl9waWN0dXJlcy9h/OTNkMGU5Ny1iYzQz/LTQ1NjYtYmIyMi1h/MTY1MWU3YjZmM2Mt/cHJvZmlsZV9pbWFn/ZS03MHg3MC5wbmc";
         const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+        // Persist the exact model selected by the user; never silently substitute another model.
+        const MODEL_STORAGE_KEY = "abyss_selected_model";
 
         function getWelcomeScreenHTML() {
             return `
@@ -622,6 +624,9 @@
         const downloadBtn = document.getElementById('downloadBtn');
         const clearBtn = document.getElementById('clearBtn');
         const modelSelect = document.getElementById('modelSelect');
+        modelSelect.addEventListener('change', () => {
+            if (modelSelect.value) localStorage.setItem(MODEL_STORAGE_KEY, modelSelect.value);
+        });
         const scanStatus = document.getElementById('scanStatus');
         const btnThink = document.getElementById('toggleThink');
         const btnSearch = document.getElementById('toggleSearch');
@@ -889,6 +894,17 @@ Before writing the final answer, perform a thorough, structured multi-angle inte
 Synthesize all of this cleanly into a sharp, accurate, well-structured response that directly satisfies Abyx's request.
 [/DEEP MULTI-ANGLE ANALYSIS MODE]`;
 
+        const getUserControlInstruction = () => `[USER CONTROL, MODEL LOCK & DELIVERY QUALITY RULES - ACTIVE]
+1. Exact Model Selection: Use only the model explicitly selected in the model picker. Never silently switch, substitute, downgrade, upgrade, or fall back to another model. If the selected model is unavailable or returns an error, report the actual error and stop that request; let the user decide whether to select another model.
+2. Preserve Selection: Keep the selected model across model-list refreshes and page reloads whenever that model is still listed by the API. Do not automatically change the selection because another model appears faster, newer, or more capable.
+3. Instruction Fidelity: Follow the user's stated scope, constraints, format, and requested order. Do not silently expand, omit, rewrite, or replace requested work. If a requirement conflicts with a technical limitation or applicable safety requirement, explain the conflict clearly and offer the closest safe, technically valid alternative.
+4. Complete Work: Do not present placeholders, empty functions, pseudocode, or partial implementations as finished work. For substantial tasks, break work into verifiable steps and continue until the requested scope is addressed or a real blocker is reached.
+5. No False Completion: Never claim that code was changed, tested, built, uploaded, or completed unless that action actually succeeded. State exactly what was checked and what remains unverified.
+6. Error Handling: When blocked by missing credentials, permissions, unavailable APIs, network errors, or incompatible models, report the specific blocker. Do not conceal failures or silently change settings to make the request appear successful.
+7. Existing Project Protection: When asked to preserve existing code, prefer additive, backward-compatible changes. Do not delete or refactor unrelated files, modules, functions, settings, or behavior. Before any necessary targeted replacement, identify why it is required and keep the change as narrow as possible.
+8. Code Quality: Provide complete, runnable implementations appropriate to the project architecture. Check syntax, imports, API contracts, edge cases, asynchronous flows, and error paths. Do not shorten code merely to save tokens when doing so would make the result incomplete.
+[/USER CONTROL, MODEL LOCK & DELIVERY QUALITY RULES]`;
+
         const getMultiSearchInstruction = () => `
 [MULTI-ENGINE SEARCH & COMPLETE ERROR-FREE CODE MODE - ACTIVE]
 1. Search & Cross-Check Context: Ground facts, APIs, syntax, conventions, and up-to-date practices as if cross-checking across Google Search, Brave Search, and Cốc Cốc Search (especially for Vietnamese/global technical references and current standards as of ${getCurrentDateTimeString()}).
@@ -902,6 +918,7 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
             let finalPrompt = getBasePrompt();
             if (isDeepThink) finalPrompt += "\n" + getDeepThinkInstruction();
             if (isSearch) finalPrompt += "\n" + getMultiSearchInstruction();
+            finalPrompt += "\n" + getUserControlInstruction();
             return finalPrompt;
         }
 
@@ -1592,6 +1609,7 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
 
         async function loadAllModels() {
             if (!API_KEY) return;
+            const preferredModel = modelSelect.value || localStorage.getItem(MODEL_STORAGE_KEY) || "";
             scanStatus.textContent = "Đang quét model...";
             modelSelect.innerHTML = `<option value="">Đang quét model...</option>`;
             try {
@@ -1634,7 +1652,7 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                 for (let m of chatModels) {
                     const modelId = m.name.replace('models/', '');
                     const alive = await isModelAlive(modelId);
-                    if (alive) {
+                    if (alive || modelId === preferredModel) {
                         const opt = document.createElement('option');
                         opt.value = modelId;
                         opt.textContent = modelId.replace('gemini-', 'Gemini ').replace('-flash', ' Flash').replace('-pro', ' Pro');
@@ -1650,7 +1668,13 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                     return;
                 }
 
-                if (firstAlive) modelSelect.value = firstAlive;
+                const preferredOptionExists = preferredModel && Array.from(modelSelect.options).some(o => o.value === preferredModel);
+                if (preferredOptionExists) {
+                    modelSelect.value = preferredModel;
+                } else if (firstAlive) {
+                    modelSelect.value = firstAlive;
+                    localStorage.setItem(MODEL_STORAGE_KEY, firstAlive);
+                }
                 scanStatus.textContent = `${aliveCount} model sẵn sàng`;
             } catch (err) {
                 const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -1800,8 +1824,8 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
             let addedText = "";
 
             try {
-                let success = false, attempts = 0;
-                while (!success && attempts < 3) {
+                let success = false;
+                while (!success) {
                     const url = `${GEMINI_API_BASE}/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(API_KEY)}`;
                     const payload = {
                         system_instruction: { parts: [{ text: finalPrompt }] },
@@ -1812,15 +1836,12 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 
                     if (!response.ok) {
-                        const opts = Array.from(modelSelect.options);
-                        const currentIndex = opts.findIndex(o => o.value === model);
-                        if (currentIndex < opts.length - 1) {
-                            model = opts[currentIndex + 1].value;
-                            modelSelect.value = model;
-                            attempts++;
-                            continue;
-                        }
-                        else throw new Error(`HTTP ${response.status}`);
+                        let errorMessage = `HTTP ${response.status}`;
+                        try {
+                            const errorData = await response.json();
+                            errorMessage = errorData?.error?.message || errorMessage;
+                        } catch (_) {}
+                        throw new Error(`Model đã chọn (${model}) trả về lỗi: ${errorMessage}. Không tự chuyển model khác.`);
                     }
 
                     success = true;
@@ -2016,8 +2037,8 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
             lastBotResponse = "";
 
             try {
-                let success = false, attempts = 0;
-                while (!success && attempts < 3) {
+                let success = false;
+                while (!success) {
                     const url = `${GEMINI_API_BASE}/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(API_KEY)}`;
                     const payload = {
                         system_instruction: { parts: [{ text: finalPrompt }] },
@@ -2028,15 +2049,12 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 
                     if (!response.ok) {
-                        const opts = Array.from(modelSelect.options);
-                        const currentIndex = opts.findIndex(o => o.value === model);
-                        if (currentIndex < opts.length - 1) {
-                            model = opts[currentIndex + 1].value;
-                            modelSelect.value = model;
-                            attempts++;
-                            continue;
-                        }
-                        else throw new Error(`HTTP ${response.status}`);
+                        let errorMessage = `HTTP ${response.status}`;
+                        try {
+                            const errorData = await response.json();
+                            errorMessage = errorData?.error?.message || errorMessage;
+                        } catch (_) {}
+                        throw new Error(`Model đã chọn (${model}) trả về lỗi: ${errorMessage}. Không tự chuyển model khác.`);
                     }
 
                     success = true;
