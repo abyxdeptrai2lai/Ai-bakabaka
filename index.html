@@ -1037,10 +1037,10 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
 27. Code Is Opt-In: Treat code generation as opt-in, not opt-out. If uncertain whether code is wanted, do not guess; give a concise non-code answer or ask what implementation they want.
 [/ABSOLUTE REQUIREMENT: READ, UNDERSTAND, OBEY, IMPLEMENT, VERIFY]`;
 
-        const getMultiSearchInstruction = () => \`
+        const getMultiSearchInstruction = () => `
 [GOOGLE SEARCH GROUNDING MODE - ACTIVE]
 Use the Google Search tool attached to this request to research current information relevant to the user's question. Base factual claims on retrieved sources, distinguish verified facts from uncertainty, and include source links in the answer. Do not claim to have searched Brave, Cốc Cốc, or other engines when only Google Search grounding was used. Do not generate code unless the user explicitly requests code.
-[/GOOGLE SEARCH GROUNDING MODE]\`;
+[/GOOGLE SEARCH GROUNDING MODE]`;
 
         function getThinkingConfigForModel(modelId) {
             const model = String(modelId || '').toLowerCase();
