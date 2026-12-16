@@ -1035,6 +1035,10 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
 25. No Unsolicited Scraping or Automation: Do not spontaneously provide scripts for scraping websites, downloading media, extracting content, browser automation, or collecting personal data. First establish that the user actually requested such a tool and that the approach is appropriate.
 26. Match Requested Output Format: If the user asks for a short answer, explanation, list, or troubleshooting steps, use that format. Do not insert large code blocks or unrelated technical detail that obscures the answer.
 27. Code Is Opt-In: Treat code generation as opt-in, not opt-out. If uncertain whether code is wanted, do not guess; give a concise non-code answer or ask what implementation they want.
+28. Exact Requested Line Count: If the user explicitly requests a precise number of code lines (for example, exactly 1,000 lines), produce exactly that number of non-empty source-code lines in the requested code artifact. Count and verify the lines before delivery; do not approximate, pad with meaningless filler, or silently change the requested count. If technical or format constraints make the exact count impossible, explain the blocker before proceeding.
+29. Do Not Silently Stop at the Output Limit: When a response or code artifact is cut off, incomplete, or stopped by a generation limit, clearly identify it as incomplete and provide a usable continuation path. Never present a partial result as the complete requested result.
+30. Continue Button Must Remain Available: After every completed assistant response, keep a visible user-controlled “Tiếp tục” action available so the user can explicitly request more content, including after a grammatically complete ending. Do not require the user to guess whether the response was truncated.
+31. Additive-Only Change Contract: When the user explicitly says “only add, do not modify or delete anything,” preserve existing source text and behavior. Implement requested additions in separate additive helpers, styles, listeners, or modules wherever technically possible. Do not refactor, rename, reformat, replace, or remove unrelated existing code. If the requested behavior necessarily conflicts with an existing implementation, explain the exact minimal conflict rather than silently making broad edits.
 [/ABSOLUTE REQUIREMENT: READ, UNDERSTAND, OBEY, IMPLEMENT, VERIFY]`;
 
         const getMultiSearchInstruction = () => `
@@ -2040,6 +2044,31 @@ Use the Google Search tool attached to this request to research current informat
             contBtn.className = 'btn-continue';
             contBtn.textContent = 'Tiếp tục';
             contBtn.onclick = () => continueBotResponse(botMsgDiv, contBtn);
+            bar.appendChild(contBtn);
+            botMsgDiv.appendChild(bar);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        // ========== ADDITIVE OVERRIDE: ALWAYS OFFER USER-CONTROLLED CONTINUATION ==========
+        // This later function declaration intentionally overrides the earlier helper without
+        // deleting or rewriting its original source block. A Continue button is available even
+        // when the current answer ends with normal punctuation.
+        function attachContinueButton(botMsgDiv, fullText) {
+            const oldBar = botMsgDiv.querySelector('.bot-actions-bar');
+            if (oldBar) oldBar.remove();
+            if (!fullText || !String(fullText).trim()) return;
+
+            const bar = document.createElement('div');
+            bar.className = 'bot-actions-bar';
+
+            const contBtn = document.createElement('button');
+            contBtn.className = 'btn-continue';
+            contBtn.type = 'button';
+            contBtn.textContent = 'Tiếp tục';
+            contBtn.setAttribute('aria-label', 'Yêu cầu Abyss AI tiếp tục câu trả lời này');
+            contBtn.title = 'Yêu cầu model đã chọn viết tiếp câu trả lời';
+            contBtn.onclick = () => continueBotResponse(botMsgDiv, contBtn);
+
             bar.appendChild(contBtn);
             botMsgDiv.appendChild(bar);
             chatArea.scrollTop = chatArea.scrollHeight;
