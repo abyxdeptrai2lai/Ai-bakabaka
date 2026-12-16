@@ -750,7 +750,7 @@
             if (!selected.length) return '';
             selected.sort((a, b) => a.timestamp - b.timestamp);
             return '\n\n[BO NHO TU CAC CUOC TRO CHUYEN TRUOC - TRICH XUAT TU KHO LICH SU DAY DU]\n' +
-                'Các đoạn dưới đây được lấy từ lịch sử chat đã lưu trên thiết bị. Hãy dùng chúng để hiểu yêu cầu nối tiếp, lựa chọn và quyết định trước đây. Ưu tiên nội dung mới nhất khi có mâu thuẫn; không bịa nội dung không xuất hiện trong kho lịch sử. Đây là trích xuất liên quan, không phải toàn bộ kho lưu trữ.\\n\\n' +
+                'Các đoạn dưới đây được lấy từ lịch sử chat đã lưu trên thiết bị. Hãy dùng chúng để hiểu yêu cầu nối tiếp, lựa chọn và quyết định trước đây. Ưu tiên nội dung mới nhất khi có mâu thuẫn; không bịa nội dung không xuất hiện trong kho lịch sử. Đây là trích xuất liên quan, không phải toàn bộ kho lưu trữ.\n\n' +
                 selected.map(item => item.block).join('\n');
         }
 
