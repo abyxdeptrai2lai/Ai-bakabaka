@@ -650,6 +650,110 @@
             localStorage.setItem(HISTORY_STORAGE, JSON.stringify(allSessions));
         }
 
+
+
+        // ========== GHI NHO LIEN CUOC TRO CHUYEN ==========
+        // Full transcripts remain in abyss_chat_history. This helper retrieves relevant
+        // excerpts from older sessions so the selected model can use them in new chats.
+        function normalizeMemoryText(value) {
+            return String(value || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\\u0300-\\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/[^a-z0-9_\\s]/g, ' ')
+                .replace(/\\s+/g, ' ')
+                .trim();
+        }
+
+        function buildCrossConversationMemoryContext(query, maxChars = 18000) {
+            if (!Array.isArray(allSessions) || allSessions.length === 0) return '';
+
+            const normalizedQuery = normalizeMemoryText(query);
+            const stopWords = new Set([
+                'va', 'la', 'cua', 'cho', 'toi', 'minh', 'ban', 'nay', 'kia', 'the', 'thi',
+                'mot', 'nhung', 'cac', 'voi', 'trong', 'tren', 'duoi', 'gi', 'sao', 'nao',
+                'hay', 'giup', 'lam', 'co', 'khong', 'duoc', 'da', 'dang', 'se', 'can',
+                'please', 'that', 'this', 'with', 'from', 'have', 'what', 'when', 'where',
+                'your', 'you', 'the', 'and', 'for'
+            ]);
+            const terms = [...new Set(normalizedQuery.split(' ').filter(word => word.length >= 3 && !stopWords.has(word)))].slice(0, 40);
+            const candidates = [];
+
+            allSessions.forEach(session => {
+                if (!session || session.id === currentSessionId || !Array.isArray(session.messages) || !session.messages.length) return;
+                const sessionTitle = session.title || 'Cuộc trò chuyện không tên';
+                session.messages.forEach((message, index) => {
+                    const messageText = String(message?.text || '');
+                    if (!messageText.trim()) return;
+                    const normalizedMessage = normalizeMemoryText(messageText);
+                    let score = 0;
+                    for (const term of terms) {
+                        if (normalizedMessage.includes(term)) score += normalizedMessage.split(term).length - 1;
+                        if (normalizeMemoryText(sessionTitle).includes(term)) score += 3;
+                    }
+                    if (score > 0) {
+                        candidates.push({
+                            session,
+                            index,
+                            score,
+                            text: messageText,
+                            timestamp: Number(session.timestamp) || 0
+                        });
+                    }
+                });
+            });
+
+            candidates.sort((a, b) => b.score - a.score || b.timestamp - a.timestamp || a.index - b.index);
+
+            const selected = [];
+            const seen = new Set();
+            let usedChars = 0;
+            const addEntry = (session, index, text, label) => {
+                const key = String(session.id) + ':' + index;
+                if (seen.has(key) || !text) return;
+                const date = new Date(Number(session.timestamp) || Date.now()).toLocaleString('vi-VN');
+                const block = '[Cuộc trò chuyện cũ: ' + (session.title || 'Không có tiêu đề') +
+                    ' | ' + date + ' | ' + label + ']\\n' + text.trim() + '\\n';
+                if (usedChars + block.length > maxChars) return;
+                seen.add(key);
+                selected.push({ score: 0, timestamp: Number(session.timestamp) || 0, block });
+                usedChars += block.length;
+            };
+
+            // Include the matching message and its immediate neighbor for conversational context.
+            candidates.forEach(candidate => {
+                const messages = candidate.session.messages;
+                const start = Math.max(0, candidate.index - 1);
+                const end = Math.min(messages.length - 1, candidate.index + 1);
+                for (let i = start; i <= end; i++) {
+                    const msg = messages[i];
+                    addEntry(candidate.session, i, msg?.text, msg?.role === 'bot' ? 'Abyss AI' : 'Người dùng');
+                }
+            });
+
+            // For broad questions with no matching terms, provide recent prior-session context.
+            if (selected.length === 0) {
+                const recentSessions = [...allSessions]
+                    .filter(session => session && session.id !== currentSessionId && Array.isArray(session.messages) && session.messages.length)
+                    .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
+                    .slice(0, 6);
+                recentSessions.forEach(session => {
+                    const start = Math.max(0, session.messages.length - 4);
+                    for (let i = start; i < session.messages.length; i++) {
+                        const msg = session.messages[i];
+                        addEntry(session, i, msg?.text, msg?.role === 'bot' ? 'Abyss AI' : 'Người dùng');
+                    }
+                });
+            }
+
+            if (!selected.length) return '';
+            selected.sort((a, b) => a.timestamp - b.timestamp);
+            return '\\n\\n[BO NHO TU CAC CUOC TRO CHUYEN TRUOC - TRICH XUAT TU KHO LICH SU DAY DU]\\n' +
+                'Các đoạn dưới đây được lấy từ lịch sử chat đã lưu trên thiết bị. Hãy dùng chúng để hiểu yêu cầu nối tiếp, lựa chọn và quyết định trước đây. Ưu tiên nội dung mới nhất khi có mâu thuẫn; không bịa nội dung không xuất hiện trong kho lịch sử. Đây là trích xuất liên quan, không phải toàn bộ kho lưu trữ.\\n\\n' +
+                selected.map(item => item.block).join('\\n');
+        }
+
         function generateSessionTitle(text) {
             if (!text) return "Cuộc trò chuyện mới";
             const clean = text.replace(/\[Attached File:[\s\S]*?```[\s\S]*?```/g, '').replace(/\n/g, ' ').trim();
@@ -1875,7 +1979,7 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
 
             conversationHistory.push({ role: 'user', parts: [{ text: continuePromptText }] });
 
-            const finalPrompt = buildSystemPrompt();
+            const finalPrompt = buildSystemPrompt() + buildCrossConversationMemoryContext(lastBotResponse.slice(-1200));
             let addedText = "";
 
             try {
@@ -2085,7 +2189,7 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
             sendBtn.disabled = true;
             conversationHistory.push({ role: 'user', parts: parts });
 
-            const finalPrompt = buildSystemPrompt();
+            const finalPrompt = buildSystemPrompt() + buildCrossConversationMemoryContext(text);
 
             const botBubble = addMessage('bot', '');
             botBubble.querySelector('.bubble').classList.add('streaming');
