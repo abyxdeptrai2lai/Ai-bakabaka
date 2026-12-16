@@ -1,0 +1,57 @@
+name: Validate static app
+
+on:
+  push:
+    branches:
+      - add-model-lock-and-quality-rules
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate-static-app:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extract inline JavaScript and prepare static build
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          if (!/^<!doctype html>/i.test(html.trimStart())) {
+            throw new Error('index.html is missing its HTML doctype.');
+          }
+          if (!/<\/html>\s*$/i.test(html)) {
+            throw new Error('index.html is missing its closing html tag.');
+          }
+          const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+          const inlineScripts = scripts.filter(match => !/\bsrc\s*=/.test(match[1]) && match[2].trim());
+          if (inlineScripts.length !== 1) {
+            throw new Error(`Expected exactly one non-empty inline application script; found ${inlineScripts.length}.`);
+          }
+          fs.mkdirSync('dist', { recursive: true });
+          fs.writeFileSync('dist/inline-script.js', inlineScripts[0][2], 'utf8');
+          fs.copyFileSync('index.html', 'dist/index.html');
+          console.log('Static build prepared: dist/index.html');
+          NODE
+
+      - name: Check JavaScript syntax
+        run: node --check dist/inline-script.js
+
+      - name: Upload static build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: abyss-ai-static-build
+          path: dist/
+          if-no-files-found: error
