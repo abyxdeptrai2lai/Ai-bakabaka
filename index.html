@@ -1671,6 +1671,15 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                 const preferredOptionExists = preferredModel && Array.from(modelSelect.options).some(o => o.value === preferredModel);
                 if (preferredOptionExists) {
                     modelSelect.value = preferredModel;
+                } else if (preferredModel) {
+                    const unavailableOption = document.createElement('option');
+                    unavailableOption.value = preferredModel;
+                    unavailableOption.textContent = `${preferredModel} (không còn trong danh sách API)`;
+                    unavailableOption.disabled = true;
+                    modelSelect.appendChild(unavailableOption);
+                    modelSelect.value = preferredModel;
+                    scanStatus.textContent = `Model đã chọn không còn khả dụng: ${preferredModel}. Hãy tự chọn model khác nếu muốn.`;
+                    return;
                 } else if (firstAlive) {
                     modelSelect.value = firstAlive;
                     localStorage.setItem(MODEL_STORAGE_KEY, firstAlive);
