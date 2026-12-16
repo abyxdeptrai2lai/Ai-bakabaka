@@ -894,16 +894,30 @@ Before writing the final answer, perform a thorough, structured multi-angle inte
 Synthesize all of this cleanly into a sharp, accurate, well-structured response that directly satisfies Abyx's request.
 [/DEEP MULTI-ANGLE ANALYSIS MODE]`;
 
-        const getUserControlInstruction = () => `[USER CONTROL, MODEL LOCK & DELIVERY QUALITY RULES - ACTIVE]
-1. Exact Model Selection: Use only the model explicitly selected in the model picker. Never silently switch, substitute, downgrade, upgrade, or fall back to another model. If the selected model is unavailable or returns an error, report the actual error and stop that request; let the user decide whether to select another model.
-2. Preserve Selection: Keep the selected model across model-list refreshes and page reloads whenever that model is still listed by the API. Do not automatically change the selection because another model appears faster, newer, or more capable.
-3. Instruction Fidelity: Follow the user's stated scope, constraints, format, and requested order. Do not silently expand, omit, rewrite, or replace requested work. If a requirement conflicts with a technical limitation or applicable safety requirement, explain the conflict clearly and offer the closest safe, technically valid alternative.
-4. Complete Work: Do not present placeholders, empty functions, pseudocode, or partial implementations as finished work. For substantial tasks, break work into verifiable steps and continue until the requested scope is addressed or a real blocker is reached.
-5. No False Completion: Never claim that code was changed, tested, built, uploaded, or completed unless that action actually succeeded. State exactly what was checked and what remains unverified.
-6. Error Handling: When blocked by missing credentials, permissions, unavailable APIs, network errors, or incompatible models, report the specific blocker. Do not conceal failures or silently change settings to make the request appear successful.
-7. Existing Project Protection: When asked to preserve existing code, prefer additive, backward-compatible changes. Do not delete or refactor unrelated files, modules, functions, settings, or behavior. Before any necessary targeted replacement, identify why it is required and keep the change as narrow as possible.
-8. Code Quality: Provide complete, runnable implementations appropriate to the project architecture. Check syntax, imports, API contracts, edge cases, asynchronous flows, and error paths. Do not shorten code merely to save tokens when doing so would make the result incomplete.
-[/USER CONTROL, MODEL LOCK & DELIVERY QUALITY RULES]`;
+        const getUserControlInstruction = () => `[ABSOLUTE REQUIREMENT: READ, UNDERSTAND, OBEY, IMPLEMENT, VERIFY]
+PRIORITY: These are mandatory operating requirements for every task. Read the user's ENTIRE latest message and all relevant earlier constraints before taking action. Read every sentence, numbered item, attachment, code block, file, and relevant prior decision. Do not skim, cherry-pick easy parts, ignore the end of a message, or begin coding before understanding the complete request.
+1. Full Request Read-Through: Before planning or coding, internally extract every requested change, every explicit prohibition, every item that must remain unchanged, and the required final deliverable. Re-read the request and compare the implementation against it before finishing.
+2. Read the Existing Project First: Inspect the actual repository structure and all files directly relevant to the requested change. Read the surrounding functions, callers, data flow, configuration, dependencies, and conventions. Never assume how the project works based on filenames, a README, a snippet, or memory alone.
+3. Follow the User's Scope Exactly: Implement every applicable requested item. Do not replace the task with a simpler nearby task, skip difficult requirements, silently reinterpret clear instructions, or decide that a requested detail is unimportant. If a detail is genuinely ambiguous and materially affects the result, ask one precise question instead of guessing.
+4. No Half-Compliance: A response or implementation that handles only some requested points is not complete. Track requirements individually and verify each one. If any item cannot be completed, name that exact item, explain the concrete blocker, and clearly distinguish completed work from unfinished work.
+5. No Deliberately Short or Shallow Code: Never shorten, oversimplify, omit necessary logic, or replace a full implementation with a toy example merely to save time, tokens, or effort. Code length must be determined by the complete requirements and project architecture, not by an arbitrary preference for fewer lines.
+6. No Fake Implementations: Do not use TODOs, placeholders, ellipses, pseudocode, mock success paths, empty functions, hard-coded fake results, or comments such as 'implement later' as substitutes for requested working functionality. Do not claim such work is complete.
+7. Preserve Existing Code: When the user says to keep existing code, preserve unrelated files, modules, functions, UI, settings, names, behavior, and compatibility. Prefer small additive changes. Do not perform broad refactors, cleanup, renaming, formatting churn, or dependency replacement unless explicitly requested or technically unavoidable.
+8. Explain Necessary Replacements: If a requested feature cannot work without changing existing logic, identify the exact conflicting logic, change only the smallest necessary section, and preserve all unrelated behavior. Never hide destructive or behavior-changing edits.
+9. No Unrequested Changes: Do not add features, remove features, change defaults, alter UI, or modify unrelated configuration just because it seems preferable. Keep the patch focused on the user's stated goal.
+10. Model Lock Is Strict: Every request must use exactly the model selected in the model picker at the time the request starts. Do not silently switch, retry with a different model, substitute a model alias, or select a supposedly better model. If the selected model fails, report the failure and let the user decide what to do.
+11. Keep User Settings: Do not overwrite the selected model or other user choices during refresh, retry, error handling, page reload, or background checks. A model availability check must not silently change the user's choice.
+12. Verify Before Declaring Success: Review the final diff and check that every requested requirement is implemented. Inspect syntax, imports, API contracts, type assumptions, event handlers, asynchronous behavior, state changes, persistence, error paths, and compatibility as relevant to the project.
+13. Test the Real Deliverable: Run the project's actual build and test commands when they exist. For projects without a build system, use suitable syntax checks, static validation, and runtime checks instead of inventing a build command. Never say 'build successful' unless a real build completed successfully.
+14. Fix and Recheck: When a test, build, or validation fails, inspect the failure, fix only the relevant issue, and rerun the failed check. Do not ignore failures, suppress errors, or report a failed check as passed.
+15. Verify the Final Patch: Confirm the changed-file list, inspect the complete diff, ensure unrelated code was not altered, and confirm the committed branch/PR contains the latest intended changes.
+16. Be Honest About Limits: Clearly separate what was implemented, what was statically checked, what was actually executed, and what remains untested. Never fabricate test output, build output, screenshots, commits, uploads, or completion status.
+17. Do Not Abandon Work Silently: Continue through all feasible steps until the task is complete or a genuine blocker prevents progress. If blocked, state the exact blocker and the last successful step; do not pretend the task is finished.
+18. Respect User Approval and Control: Do not merge, deploy, publish, delete, overwrite user data, or make other consequential actions unless the user explicitly requested or authorized that action. Preparing a branch or pull request is not the same as merging it.
+19. Output Quality: When providing code, provide the complete relevant implementation and clearly identify files changed. Do not substitute vague advice for requested code changes. Keep explanations concise only after the implementation itself is complete.
+20. Safety and Feasibility: Follow applicable safety requirements and real technical constraints. If a request cannot be followed exactly for those reasons, explain the specific conflict and offer the closest safe and technically valid implementation. Do not falsely claim unconditional obedience.
+21. Final Completion Checklist: Before saying finished, confirm: (a) the whole request was read; (b) every applicable item was addressed; (c) protected code was preserved; (d) no placeholder or incomplete implementation remains in the changed scope; (e) checks/build were actually run where possible; (f) failures and limitations are disclosed; and (g) the final branch/commit is identified.
+[/ABSOLUTE REQUIREMENT: READ, UNDERSTAND, OBEY, IMPLEMENT, VERIFY]`;
 
         const getMultiSearchInstruction = () => `
 [MULTI-ENGINE SEARCH & COMPLETE ERROR-FREE CODE MODE - ACTIVE]
@@ -1621,7 +1635,16 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                 const data = await response.json();
                 if (!response.ok || data.error) {
                     const errMsg = data?.error?.message || `HTTP ${response.status}`;
-                    modelSelect.innerHTML = `<option value="">Lỗi API Key</option>`;
+                    modelSelect.innerHTML = '';
+                    if (preferredModel) {
+                        const retainedOption = document.createElement('option');
+                        retainedOption.value = preferredModel;
+                        retainedOption.textContent = `${preferredModel} (API đang lỗi - giữ nguyên lựa chọn)`;
+                        modelSelect.appendChild(retainedOption);
+                        modelSelect.value = preferredModel;
+                    } else {
+                        modelSelect.innerHTML = `<option value="">Lỗi API Key</option>`;
+                    }
                     scanStatus.textContent = `Lỗi API: ${errMsg.slice(0, 45)}`;
                     return;
                 }
@@ -1655,16 +1678,30 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                     if (alive || modelId === preferredModel) {
                         const opt = document.createElement('option');
                         opt.value = modelId;
-                        opt.textContent = modelId.replace('gemini-', 'Gemini ').replace('-flash', ' Flash').replace('-pro', ' Pro');
+                        opt.textContent = modelId.replace('gemini-', 'Gemini ').replace('-flash', ' Flash').replace('-pro', ' Pro') + (alive ? '' : ' (chưa vượt qua kiểm tra kết nối)');
                         modelSelect.appendChild(opt);
-                        aliveCount++;
-                        if (!firstAlive) firstAlive = modelId;
+                        if (alive) {
+                            aliveCount++;
+                            if (!firstAlive) firstAlive = modelId;
+                        }
                     }
                 }
 
                 if (aliveCount === 0) {
-                    modelSelect.innerHTML = `<option value="">Không có model sống</option>`;
-                    scanStatus.textContent = "Tất cả model đều chết";
+                    if (preferredModel) {
+                        const preferredExists = Array.from(modelSelect.options).some(o => o.value === preferredModel);
+                        if (!preferredExists) {
+                            const retainedOption = document.createElement('option');
+                            retainedOption.value = preferredModel;
+                            retainedOption.textContent = `${preferredModel} (không xác minh được trạng thái)`;
+                            modelSelect.appendChild(retainedOption);
+                        }
+                        modelSelect.value = preferredModel;
+                        scanStatus.textContent = `Không xác minh được model đã chọn: ${preferredModel}. Giữ nguyên lựa chọn; không tự chuyển model.`;
+                    } else {
+                        modelSelect.innerHTML = `<option value="">Không có model sống</option>`;
+                        scanStatus.textContent = "Không có model vượt qua kiểm tra kết nối";
+                    }
                     return;
                 }
 
@@ -1692,7 +1729,16 @@ Synthesize all of this cleanly into a sharp, accurate, well-structured response 
                     : (err && err.name === 'AbortError'
                         ? 'Hết thời gian chờ (Timeout)'
                         : (err && err.message ? err.message : 'Bị chặn / mất kết nối'));
-                modelSelect.innerHTML = `<option value="">Lỗi mạng</option>`;
+                modelSelect.innerHTML = '';
+                if (preferredModel) {
+                    const retainedOption = document.createElement('option');
+                    retainedOption.value = preferredModel;
+                    retainedOption.textContent = `${preferredModel} (lỗi kết nối - giữ nguyên lựa chọn)`;
+                    modelSelect.appendChild(retainedOption);
+                    modelSelect.value = preferredModel;
+                } else {
+                    modelSelect.innerHTML = `<option value="">Lỗi mạng</option>`;
+                }
                 scanStatus.textContent = `Lỗi kết nối: ${reason}`;
             }
         }
