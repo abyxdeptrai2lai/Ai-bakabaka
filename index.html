@@ -399,6 +399,14 @@
         .dl-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
         .dl-tab-btn { flex: 1; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-muted); font-size: 13px; font-weight: 500; cursor: pointer; transition: 0.2s; }
         .dl-tab-btn.active { background: rgba(16, 185, 129, 0.15); border-color: #10b981; color: #34d399; font-weight: 600; }
+        .dl-selection-toolbar { display: flex; flex-direction: column; gap: 9px; padding: 10px; margin-bottom: 10px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; }
+        .dl-selection-actions, .dl-range-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .dl-range-row input { flex: 1 1 190px; min-width: 150px; padding: 8px 10px; color: var(--text-main); background: var(--bg-main); border: 1px solid var(--border); border-radius: 7px; outline: none; }
+        .dl-range-row input:focus { border-color: #10b981; }
+        .btn-dl-secondary { background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .btn-dl-secondary:hover { border-color: #10b981; color: #34d399; }
+        .btn-dl-secondary.danger { border-color: rgba(239,68,68,.5); color: #f87171; }
+        .dl-range-help { color: var(--text-muted); font-size: 11px; line-height: 1.4; }
         .dl-list { display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto; margin-bottom: 12px; }
         .dl-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-input); border: 1px solid var(--border); padding: 10px 12px; border-radius: 10px; }
         .dl-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
@@ -1029,14 +1037,92 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
 27. Code Is Opt-In: Treat code generation as opt-in, not opt-out. If uncertain whether code is wanted, do not guess; give a concise non-code answer or ask what implementation they want.
 [/ABSOLUTE REQUIREMENT: READ, UNDERSTAND, OBEY, IMPLEMENT, VERIFY]`;
 
-        const getMultiSearchInstruction = () => `
-[MULTI-ENGINE SEARCH & COMPLETE ERROR-FREE CODE MODE - ACTIVE]
-1. Search & Cross-Check Context: Ground facts, APIs, syntax, conventions, and up-to-date practices as if cross-checking across Google Search, Brave Search, and Cốc Cốc Search (especially for Vietnamese/global technical references and current standards as of ${getCurrentDateTimeString()}).
-2. Complete, Bug-Free, Finished Code Mandate: Whenever code is requested or relevant:
-   - Write 100% COMPLETE, END-TO-END, FINISHED code—never truncated, never stubbed, never leaving "// add logic here" or "..." placeholders.
-   - Double-check imports, brackets, types, null/edge handling, async/error paths, and syntax so the code runs cleanly without errors.
-   - Keep explanations concise and focused so full code is never cut short.
-[/MULTI-ENGINE SEARCH & COMPLETE ERROR-FREE CODE MODE]`;
+        const getMultiSearchInstruction = () => \`
+[GOOGLE SEARCH GROUNDING MODE - ACTIVE]
+Use the Google Search tool attached to this request to research current information relevant to the user's question. Base factual claims on retrieved sources, distinguish verified facts from uncertainty, and include source links in the answer. Do not claim to have searched Brave, Cốc Cốc, or other engines when only Google Search grounding was used. Do not generate code unless the user explicitly requests code.
+[/GOOGLE SEARCH GROUNDING MODE]\`;
+
+        function getThinkingConfigForModel(modelId) {
+            const model = String(modelId || '').toLowerCase();
+            if (/^gemini-3(?:[.-]|$)/.test(model)) return { thinkingLevel: "HIGH" };
+            if (/^gemini-2\.5(?:-|$)/.test(model)) return { thinkingBudget: 8192 };
+            return null;
+        }
+
+        function isGoogleSearchSupportedModel(modelId) {
+            const model = String(modelId || '').toLowerCase();
+            return /^gemini-3.*flash/.test(model) || /^gemini-2\.5-(?:pro|flash)/.test(model);
+        }
+
+        function buildGenerationConfig(modelId) {
+            const config = { maxOutputTokens: 8192 };
+            if (isDeepThink) {
+                const thinkingConfig = getThinkingConfigForModel(modelId);
+                if (!thinkingConfig) {
+                    throw new Error("Model đã chọn (" + modelId + ") không hỗ trợ cấu hình Suy nghĩ sâu qua API. Hãy tự chọn model Gemini 2.5/3 tương thích hoặc tắt Suy nghĩ sâu; ứng dụng không tự đổi model.");
+                }
+                config.thinkingConfig = thinkingConfig;
+            }
+            return config;
+        }
+
+        function buildGroundingTools(modelId) {
+            if (!isSearch) return undefined;
+            if (!isGoogleSearchSupportedModel(modelId)) {
+                throw new Error("Model đã chọn (" + modelId + ") chưa được Google hỗ trợ Google Search grounding trong cấu hình này. Hãy tự chọn Gemini 2.5 Pro/Flash hoặc Gemini 3 Flash, hoặc tắt Tìm kiếm. Ứng dụng không tự đổi model.");
+            }
+            return [{ googleSearch: {} }];
+        }
+
+        function mergeGroundingMetadata(current, incoming) {
+            if (!incoming) return current;
+            const previous = current || {};
+            const chunks = [
+                ...(previous.groundingChunks || []),
+                ...(incoming.groundingChunks || incoming.grounding_chunks || [])
+            ];
+            const uniqueChunks = [];
+            const seenUrls = new Set();
+            chunks.forEach(chunk => {
+                const uri = chunk?.web?.uri || chunk?.web?.url;
+                if (!uri || seenUrls.has(uri)) return;
+                seenUrls.add(uri);
+                uniqueChunks.push(chunk);
+            });
+            const queries = [
+                ...(previous.webSearchQueries || []),
+                ...(incoming.webSearchQueries || incoming.web_search_queries || [])
+            ];
+            return {
+                groundingChunks: uniqueChunks,
+                webSearchQueries: [...new Set(queries)],
+                searchEntryPoint: incoming.searchEntryPoint || incoming.search_entry_point || previous.searchEntryPoint || null
+            };
+        }
+
+        function formatGroundingReferences(metadata) {
+            if (!metadata) return '';
+            const sources = (metadata.groundingChunks || [])
+                .map(chunk => chunk?.web)
+                .filter(web => web && /^https?:\/\//i.test(web.uri || web.url || ''))
+                .slice(0, 8);
+            const queries = (metadata.webSearchQueries || []).filter(Boolean).slice(0, 5);
+            if (!sources.length && !queries.length) return '';
+
+            let result = '\n\n---\n**Nguồn web đã tham khảo (Google Search):**';
+            sources.forEach((source, index) => {
+                const url = source.uri || source.url;
+                const title = String(source.title || url).replace(/[\[\]\n\r]/g, ' ').trim();
+                result += '\n' + (index + 1) + '. [' + title + '](' + url + ')';
+            });
+            if (queries.length) {
+                result += '\n\n**Truy vấn tìm kiếm:**';
+                queries.forEach(query => {
+                    result += '\n- [' + query + '](https://www.google.com/search?q=' + encodeURIComponent(query) + ')';
+                });
+            }
+            return result;
+        }
 
         function buildSystemPrompt() {
             let finalPrompt = getBasePrompt();
@@ -1990,12 +2076,14 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
 
             try {
                 let success = false;
+                let groundingMetadata = null;
                 while (!success) {
                     const url = `${GEMINI_API_BASE}/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(API_KEY)}`;
                     const payload = {
                         system_instruction: { parts: [{ text: finalPrompt }] },
                         contents: conversationHistory,
-                        generationConfig: { maxOutputTokens: 8192 }
+                        generationConfig: buildGenerationConfig(model),
+                        ...(buildGroundingTools(model) ? { tools: buildGroundingTools(model) } : {})
                     };
 
                     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -2027,6 +2115,10 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                                 if (data === '[DONE]') continue;
                                 try {
                                     const json = JSON.parse(data);
+                                    groundingMetadata = mergeGroundingMetadata(
+                                        groundingMetadata,
+                                        json.candidates?.[0]?.groundingMetadata || json.candidates?.[0]?.grounding_metadata
+                                    );
                                     const part = json.candidates?.[0]?.content?.parts?.[0]?.text;
                                     if (part) {
                                         addedText += part;
@@ -2040,6 +2132,8 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                     }
                 }
 
+                const groundingReferences = formatGroundingReferences(groundingMetadata);
+                if (groundingReferences) addedText += groundingReferences;
                 lastBotResponse += addedText;
 
                 const session = allSessions.find(s => s.id === currentSessionId);
@@ -2203,12 +2297,14 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
 
             try {
                 let success = false;
+                let groundingMetadata = null;
                 while (!success) {
                     const url = `${GEMINI_API_BASE}/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(API_KEY)}`;
                     const payload = {
                         system_instruction: { parts: [{ text: finalPrompt }] },
                         contents: conversationHistory,
-                        generationConfig: { maxOutputTokens: 8192 }
+                        generationConfig: buildGenerationConfig(model),
+                        ...(buildGroundingTools(model) ? { tools: buildGroundingTools(model) } : {})
                     };
 
                     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -2241,6 +2337,10 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                                 if (data === '[DONE]') continue;
                                 try {
                                     const json = JSON.parse(data);
+                                    groundingMetadata = mergeGroundingMetadata(
+                                        groundingMetadata,
+                                        json.candidates?.[0]?.groundingMetadata || json.candidates?.[0]?.grounding_metadata
+                                    );
                                     const part = json.candidates?.[0]?.content?.parts?.[0]?.text;
                                     if (part) {
                                         lastBotResponse += part;
@@ -2254,6 +2354,11 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                     }
                 }
 
+                const groundingReferences = formatGroundingReferences(groundingMetadata);
+                if (groundingReferences) {
+                    lastBotResponse += groundingReferences;
+                    botBubble.querySelector('.bubble').innerHTML = marked.parse(lastBotResponse);
+                }
                 botBubble.querySelector('.bubble').classList.remove('streaming');
                 conversationHistory.push({ role: 'model', parts: [{ text: lastBotResponse }] });
                 if (getAllExtractedFiles().length > 0) downloadBtn.style.display = 'inline-block';
@@ -2337,8 +2442,10 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
             const a = document.createElement('a');
             a.href = url;
             a.download = fileObj.name;
+            document.body.appendChild(a);
             a.click();
-            URL.revokeObjectURL(url);
+            a.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
             showToast(`Đã tải: ${fileObj.name}`);
         }
 
@@ -2347,6 +2454,60 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
             document.getElementById('tabSingleBtn').classList.toggle('active', tab === 'single');
             document.getElementById('tabZipBtn').classList.toggle('active', tab === 'zip');
             renderDownloadModalBody();
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[char]);
+        }
+
+        function setAllSingleFiles(checked) {
+            document.querySelectorAll('.single-file-chk').forEach(checkbox => {
+                checkbox.checked = Boolean(checked);
+            });
+            showToast(checked ? "Đã chọn tất cả file." : "Đã bỏ chọn tất cả file.");
+        }
+
+        function parseFileNumberRanges(expression, totalFiles) {
+            const raw = String(expression || '').trim();
+            if (!raw) throw new Error("Nhập số thứ tự trước. Ví dụ: 1-10, 12, 15-18.");
+            const tokens = raw.split(/[;,\s]+/).filter(Boolean);
+            const selected = new Set();
+            for (const token of tokens) {
+                const match = token.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+                if (!match) throw new Error('Khoảng "' + token + '" không hợp lệ. Dùng dạng 1-10, 12, 15-18.');
+                const first = Number(match[1]);
+                const last = match[2] ? Number(match[2]) : first;
+                if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first < 1 || last < first || last > totalFiles) {
+                    throw new Error("Khoảng " + token + " ngoài danh sách. Chỉ có file từ 1 đến " + totalFiles + ".");
+                }
+                for (let number = first; number <= last; number++) selected.add(number);
+            }
+            return selected;
+        }
+
+        function applySingleFileRange(checked) {
+            const input = document.getElementById('singleFileRangeInput');
+            const totalFiles = document.querySelectorAll('.single-file-chk').length;
+            try {
+                const numbers = parseFileNumberRanges(input?.value, totalFiles);
+                document.querySelectorAll('.single-file-chk').forEach(checkbox => {
+                    const number = Number(checkbox.dataset.fileIdx) + 1;
+                    if (numbers.has(number)) checkbox.checked = Boolean(checked);
+                });
+                showToast((checked ? "Đã chọn " : "Đã bỏ chọn ") + numbers.size + " file theo số thứ tự.");
+            } catch (error) {
+                showToast(error.message);
+                input?.focus();
+            }
+        }
+
+        function setAllZipTurns(checked) {
+            document.querySelectorAll('.zip-turn-chk').forEach(checkbox => {
+                checkbox.checked = Boolean(checked);
+            });
+            showToast(checked ? "Đã chọn tất cả đoạn chat." : "Đã bỏ chọn tất cả đoạn chat.");
         }
 
         function renderDownloadModalBody() {
@@ -2360,9 +2521,19 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
 
             if (currentDownloadTab === 'single') {
                 let html = `
-                    <div class="setting-item" style="margin-bottom:8px;">
-                        <span style="font-size:12px;color:var(--text-muted);">Tick chọn file rồi bấm Tải từng file:</span>
-                        <button class="btn-dl-single" onclick="downloadCheckedSingleFiles()">Tải các file đã tick</button>
+                    <div class="dl-selection-toolbar">
+                        <div class="dl-selection-actions">
+                            <button class="btn-dl-secondary" onclick="setAllSingleFiles(true)">Chọn tất cả</button>
+                            <button class="btn-dl-secondary" onclick="setAllSingleFiles(false)">Bỏ chọn tất cả</button>
+                            <button class="btn-dl-single" onclick="downloadCheckedSingleFiles()">Tải file đã chọn</button>
+                        </div>
+                        <div class="dl-range-row">
+                            <input id="singleFileRangeInput" type="text" inputmode="numeric" autocomplete="off"
+                                placeholder="Nhập số: 1-10, 12, 15-18" aria-label="Khoảng số file cần chọn hoặc bỏ chọn">
+                            <button class="btn-dl-secondary" onclick="applySingleFileRange(true)">Chọn theo số</button>
+                            <button class="btn-dl-secondary danger" onclick="applySingleFileRange(false)">Bỏ chọn theo số</button>
+                        </div>
+                        <div class="dl-range-help">Số thứ tự tính theo danh sách file bên dưới. Ví dụ 1-10 chọn 10 file đầu.</div>
                     </div>
                     <div class="dl-list">
                 `;
@@ -2372,8 +2543,8 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                             <div class="dl-item-left">
                                 <input type="checkbox" class="single-file-chk" data-file-idx="${i}" checked>
                                 <div class="dl-item-info">
-                                    <div class="dl-item-title">${f.name}</div>
-                                    <div class="dl-item-sub">Đoạn #${f.turnIndex}</div>
+                                    <div class="dl-item-title">#${i + 1} · ${escapeHtml(f.name)}</div>
+                                    <div class="dl-item-sub">Đoạn chat #${f.turnIndex} · ${escapeHtml(f.lang)}</div>
                                 </div>
                             </div>
                             <button class="btn-dl-single" onclick="downloadFileByIndex(${i})">Tải lẻ</button>
@@ -2386,8 +2557,12 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                 const uniqueTurns = [...new Set(allFiles.map(f => f.turnId))];
 
                 let html = `
-                    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
-                        Tick chọn các đoạn chat muốn gom file nén thành ZIP:
+                    <div class="dl-selection-toolbar">
+                        <div class="dl-selection-actions">
+                            <button class="btn-dl-secondary" onclick="setAllZipTurns(true)">Chọn tất cả đoạn chat</button>
+                            <button class="btn-dl-secondary" onclick="setAllZipTurns(false)">Bỏ chọn tất cả</button>
+                        </div>
+                        <div class="dl-range-help">Tick các đoạn chat muốn gom file vào một gói ZIP.</div>
                     </div>
                     <div class="dl-list">
                 `;
@@ -2399,7 +2574,7 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                             <div class="dl-item-left">
                                 <input type="checkbox" class="zip-turn-chk" value="${turnId}" checked>
                                 <div class="dl-item-info">
-                                    <div class="dl-item-title">Đoạn #${i + 1}: ${userMsg}</div>
+                                    <div class="dl-item-title">Đoạn #${i + 1}: ${escapeHtml(userMsg)}</div>
                                     <div class="dl-item-sub">${filesInTurn.length} file (${filesInTurn.map(x => x.name).join(', ')})</div>
                                 </div>
                             </div>
@@ -2440,14 +2615,24 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
                 return;
             }
             const zip = new JSZip();
-            allFiles.forEach(f => zip.file(f.name, f.content));
+            const usedZipNames = new Map();
+            allFiles.forEach(f => {
+                const count = (usedZipNames.get(f.name) || 0) + 1;
+                usedZipNames.set(f.name, count);
+                const dot = f.name.lastIndexOf('.');
+                const safeName = count === 1 ? f.name :
+                    (dot > 0 ? f.name.slice(0, dot) + "_" + count + f.name.slice(dot) : f.name + "_" + count);
+                zip.file(safeName, f.content);
+            });
             const blob = await zip.generateAsync({ type: "blob" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
             a.download = `Abyss_Selected_${Date.now()}.zip`;
+            document.body.appendChild(a);
             a.click();
-            URL.revokeObjectURL(url);
+            a.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
             showToast(`Đã nén ${allFiles.length} file thành ZIP!`);
         };
 
@@ -2476,15 +2661,41 @@ PRIORITY: These are mandatory operating requirements for every task. Read the us
         });
 
         btnThink.addEventListener('click', () => {
+            if (!isDeepThink) {
+                const selectedModel = modelSelect.value;
+                if (!selectedModel) {
+                    showToast("Hãy chờ chọn model trước khi bật Suy nghĩ sâu.");
+                    return;
+                }
+                if (!getThinkingConfigForModel(selectedModel)) {
+                    showToast("Model " + selectedModel + " không hỗ trợ API Suy nghĩ sâu. Không tự đổi model.");
+                    return;
+                }
+            }
             isDeepThink = !isDeepThink;
             btnThink.classList.toggle('active', isDeepThink);
-            showToast(isDeepThink ? "Đã bật Suy nghĩ sâu: phân tích kỹ ý, dự đoán đầu ra & nhiều phía" : "Đã tắt Suy nghĩ sâu");
+            showToast(isDeepThink
+                ? "Đã bật suy luận API mức HIGH cho " + modelSelect.value + "."
+                : "Đã tắt Suy nghĩ sâu.");
         });
 
         btnSearch.addEventListener('click', () => {
+            if (!isSearch) {
+                const selectedModel = modelSelect.value;
+                if (!selectedModel) {
+                    showToast("Hãy chờ chọn model trước khi bật Tìm kiếm.");
+                    return;
+                }
+                if (!isGoogleSearchSupportedModel(selectedModel)) {
+                    showToast("Model " + selectedModel + " chưa hỗ trợ Google Search grounding. Không tự đổi model.");
+                    return;
+                }
+            }
             isSearch = !isSearch;
             btnSearch.classList.toggle('active', isSearch);
-            showToast(isSearch ? "Đã bật Tìm kiếm (Google, Brave, Cốc Cốc) & code full hoàn thiện" : "Đã tắt Tìm kiếm");
+            showToast(isSearch
+                ? "Đã bật Google Search grounding thật. Kết quả và nguồn sẽ hiện trong câu trả lời."
+                : "Đã tắt Google Search.");
         });
 
         sendBtn.addEventListener('click', () => sendMessage());
