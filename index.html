@@ -2049,31 +2049,6 @@ Use the Google Search tool attached to this request to research current informat
             chatArea.scrollTop = chatArea.scrollHeight;
         }
 
-        // ========== ADDITIVE OVERRIDE: ALWAYS OFFER USER-CONTROLLED CONTINUATION ==========
-        // This later function declaration intentionally overrides the earlier helper without
-        // deleting or rewriting its original source block. A Continue button is available even
-        // when the current answer ends with normal punctuation.
-        function attachContinueButton(botMsgDiv, fullText) {
-            const oldBar = botMsgDiv.querySelector('.bot-actions-bar');
-            if (oldBar) oldBar.remove();
-            if (!fullText || !String(fullText).trim()) return;
-
-            const bar = document.createElement('div');
-            bar.className = 'bot-actions-bar';
-
-            const contBtn = document.createElement('button');
-            contBtn.className = 'btn-continue';
-            contBtn.type = 'button';
-            contBtn.textContent = 'Tiếp tục';
-            contBtn.setAttribute('aria-label', 'Yêu cầu Abyss AI tiếp tục câu trả lời này');
-            contBtn.title = 'Yêu cầu model đã chọn viết tiếp câu trả lời';
-            contBtn.onclick = () => continueBotResponse(botMsgDiv, contBtn);
-
-            bar.appendChild(contBtn);
-            botMsgDiv.appendChild(bar);
-            chatArea.scrollTop = chatArea.scrollHeight;
-        }
-
         async function continueBotResponse(botMsgDiv, contBtn) {
             if (isSending || isCoolingDown) return;
             if (!API_KEY) {
